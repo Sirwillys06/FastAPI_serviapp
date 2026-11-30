@@ -57,7 +57,13 @@ async def _error_inesperado(_: Request, exc: Exception) -> JSONResponse:
 @app.get("/health", tags=["estado"])
 def health() -> dict:
     settings = get_settings()
-    return {"estado": "ok", "tesseract": settings.tesseract_cmd is not None, "version": app.version}
+    return {
+        "estado": "ok",
+        "tesseract": settings.tesseract_cmd is not None,
+        "gemini": settings.gemini_api_key is not None,
+        "gemini_model": settings.gemini_model,
+        "version": app.version,
+    }
 
 
 app.include_router(recibos.router)
