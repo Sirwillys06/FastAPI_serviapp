@@ -191,25 +191,58 @@ def analizar_recibo_pdf(contenido: bytes, empresa_forzada: Empresa | None = None
     num_paginas, texto_pdf = _validar_y_leer_pdf(contenido)
     prompt = _construir_prompt(empresa_forzada, texto_pdf)
 
-    try:
-        client = genai.Client(api_key=settings.gemini_api_key)
-        response = client.models.generate_content(
-            model=settings.gemini_model,
-            contents=[
-                types.Part.from_bytes(data=contenido, mime_type="application/pdf"),
-                prompt,
-            ],
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                response_schema=_RespuestaGeminiPdf,
-                temperature=0.0,
-            ),
+    modelos_a_probar = list(
+        dict.fromkeys(
+            [
+                settings.gemini_model,
+                "gemini-2.5-flash-lite",
+                "gemini-2.5-flash",
+                "gemini-2.0-flash",
+            ]
         )
-    except Exception as exc:
-        logger.exception("Error consultando Google AI Studio (%s)", settings.gemini_model, exc_info=exc)
+    )
+
+    client = genai.Client(
+        api_key=settings.gemini_api_key,
+        http_options=types.HttpOptions(api_version="v1beta"),
+    )
+
+    response = None
+    ultimo_error: Exception | None = None
+    modelo_usado = settings.gemini_model
+
+    for modelo in modelos_a_probar:
+        try:
+            response = client.models.generate_content(
+                model=modelo,
+                contents=[
+                    types.Part.from_bytes(data=contenido, mime_type="application/pdf"),
+                    prompt,
+                ],
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    response_schema=_RespuestaGeminiPdf,
+                    temperature=0.0,
+                ),
+            )
+            modelo_usado = modelo
+            break
+        except Exception as exc:
+            ultimo_error = exc
+            mensaje_err = str(exc)
+            if "404" in mensaje_err or "NOT_FOUND" in mensaje_err:
+                logger.warning("Modelo %s no disponible (404), probando respaldo...", modelo)
+                continue
+            logger.exception("Error consultando Google AI Studio (%s)", modelo, exc_info=exc)
+            raise GeminiAnalisisError(
+                "No se pudo procesar el recibo PDF con el servicio de IA. Intenta de nuevo."
+            ) from exc
+
+    if response is None:
+        logger.exception("Ningún modelo de Gemini respondió correctamente", exc_info=ultimo_error)
         raise GeminiAnalisisError(
-            "No se pudo procesar el recibo PDF con el servicio de IA. Intenta de nuevo."
-        ) from exc
+            "El modelo de IA configurado no está disponible en este momento. Intenta de nuevo."
+        ) from ultimo_error
 
     parsed = getattr(response, "parsed", None)
     if parsed is None:
@@ -238,7 +271,7 @@ def analizar_recibo_pdf(contenido: bytes, empresa_forzada: Empresa | None = None
     logger.info(
         "Recibo PDF %s analizado con %s en %d ms (faltantes: %s)",
         recibo.empresa.value,
-        settings.gemini_model,
+        modelo_usado,
         ms,
         faltantes,
     )
@@ -249,5 +282,5 @@ def analizar_recibo_pdf(contenido: bytes, empresa_forzada: Empresa | None = None
         camposFaltantes=faltantes,
         advertencias=advertencias,
         tiempoProcesamientoMs=ms,
-        versionExtractor=f"1.0.0-pdf-{settings.gemini_model}",
+        versionExtractor=f"1.0.0-pdf-{modelo_usado}",
     )
