@@ -59,6 +59,8 @@ class Settings:
     spring_boot_url: str
     ml_internal_api_key: str | None
     spring_timeout_seconds: float
+    gemini_api_key: str | None
+    gemini_model: str
 
 
 @lru_cache
@@ -72,4 +74,6 @@ def get_settings() -> Settings:
         spring_boot_url=os.getenv("SPRING_BOOT_URL", "http://localhost:8080").rstrip("/"),
         ml_internal_api_key=os.getenv("ML_INTERNAL_API_KEY") or None,
         spring_timeout_seconds=float(os.getenv("SPRING_TIMEOUT_SECONDS", "15")),
+        gemini_api_key=os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or None,
+        gemini_model=os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite-preview"),
     )

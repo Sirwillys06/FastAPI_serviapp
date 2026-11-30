@@ -11,3 +11,5 @@ opencv-python-headless>=4.10
 pillow>=11.0
 pytesseract>=0.3.13
 zxing-cpp>=2.2
+google-genai>=1.0.0
+pypdf>=5.0.0
